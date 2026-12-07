@@ -51,6 +51,7 @@ const orderSchema = new mongoose.Schema(
         // PayOS fields
         payosOrderCode: { type: Number, default: null, unique: true, sparse: true },   // Mã số PayOS (số nguyên)
         paymentLinkId: { type: String, default: null },    // ID payment link từ PayOS
+        paymentExpiresAt: { type: Date, default: null },
     },
     {
         timestamps: true,
@@ -60,6 +61,7 @@ const orderSchema = new mongoose.Schema(
 // Thêm các index để tối ưu hóa truy vấn thống kê doanh thu
 orderSchema.index({ createdAt: -1, isPaid: 1 });
 orderSchema.index({ isPaid: 1 });
+orderSchema.index({ paymentMethod: 1, paymentStatus: 1, paymentExpiresAt: 1 });
 
 const Order = mongoose.model("Order", orderSchema);
 module.exports = Order;

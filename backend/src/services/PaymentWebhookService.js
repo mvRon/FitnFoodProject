@@ -12,7 +12,7 @@ const enqueueOutbox = async (data) => {
     }
 };
 
-const handleVerifiedWebhook = async ({ orderCode, code, desc, amount, paymentLinkId }) => {
+const handlePayOSStatus = async ({ orderCode, status, desc, amount, amountPaid, paymentLinkId }) => {
     const numericOrderCode = Number(orderCode);
     if (!Number.isSafeInteger(numericOrderCode)) {
         return { status: "ignored", reason: "invalid_order_code" };
@@ -23,10 +23,16 @@ const handleVerifiedWebhook = async ({ orderCode, code, desc, amount, paymentLin
         return { status: "ignored", reason: "order_not_found" };
     }
 
-    if (code === "00") {
-        if (amount !== undefined && Number(amount) !== Number(order.totalPrice)) {
+    const normalizedStatus = String(status || "").toUpperCase();
+    if (normalizedStatus === "PAID") {
+        const paidAmount = amountPaid ?? amount;
+        if (
+            paidAmount === undefined
+            || !Number.isFinite(Number(paidAmount))
+            || Number(paidAmount) !== Number(order.totalPrice)
+        ) {
             console.warn(
-                `[PayOS Webhook] Amount mismatch for order ${order._id}: webhook=${amount}, order=${order.totalPrice}`
+                `[PayOS] Amount mismatch for order ${order._id}: provider=${paidAmount}, order=${order.totalPrice}`
             );
             return { status: "ignored", reason: "amount_mismatch" };
         }
@@ -78,6 +84,14 @@ const handleVerifiedWebhook = async ({ orderCode, code, desc, amount, paymentLin
         return { status: "processed", paidAt };
     }
 
+    if (!["CANCELLED", "EXPIRED", "FAILED"].includes(normalizedStatus)) {
+        return { status: "deferred", reason: "payment_not_terminal" };
+    }
+
+    if (amountPaid === undefined || !Number.isFinite(Number(amountPaid)) || Number(amountPaid) !== 0) {
+        return { status: "deferred", reason: "payment_amount_not_zero" };
+    }
+
     const cancelResult = await OrderService.cancelExpiredOrder(order._id);
 
     if (cancelResult.status === "OK") {
@@ -87,7 +101,7 @@ const handleVerifiedWebhook = async ({ orderCode, code, desc, amount, paymentLin
             eventType: "PAYMENT_CANCELLED",
             payload: {
                 orderId: order._id.toString(),
-                code,
+                code: normalizedStatus,
                 reason: desc || "Payment failed/cancelled",
             },
         });
@@ -96,4 +110,32 @@ const handleVerifiedWebhook = async ({ orderCode, code, desc, amount, paymentLin
     return { status: "processed", cancelResult };
 };
 
-module.exports = { handleVerifiedWebhook };
+const handleVerifiedWebhook = async ({ orderCode, code, desc, amount, paymentLinkId }) => {
+    const normalizedCode = String(code);
+    if (normalizedCode === "00") {
+        return handlePayOSStatus({
+            orderCode,
+            status: "PAID",
+            amount,
+            amountPaid: amount,
+            paymentLinkId,
+            desc,
+        });
+    }
+
+    if (normalizedCode === "01") {
+        const payment = await require("./PayOSService").getPaymentInfo(orderCode);
+        return handlePayOSStatus({
+            orderCode,
+            status: payment.status,
+            amount: payment.amount,
+            amountPaid: payment.amountPaid,
+            paymentLinkId: payment.paymentLinkId || payment.id || paymentLinkId,
+            desc,
+        });
+    }
+
+    return { status: "ignored", reason: "unsupported_webhook_code" };
+};
+
+module.exports = { handleVerifiedWebhook, handlePayOSStatus };

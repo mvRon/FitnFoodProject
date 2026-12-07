@@ -103,8 +103,6 @@ const OpenLinkButton = styled.a`
   &:hover { opacity: 0.9; }
 `;
 
-const PAYMENT_TIMEOUT_SECONDS = 0.5 * 60; // 15 phút
-
 // =============================================
 // PaymentQRModal Component
 // =============================================
@@ -118,10 +116,11 @@ const PAYMENT_TIMEOUT_SECONDS = 0.5 * 60; // 15 phút
  * - checkoutUrl: string (link PayOS để mở trên trình duyệt)
  * - amount: number (tổng tiền VND)
  * - orderId: string (MongoDB _id của đơn hàng)
+ * - paymentExpiresAt: ISO timestamp returned by the backend
  * - socketRef: React ref của socket.io client (để lắng nghe payment:success)
  * - onSuccess: callback() khi thanh toán thành công
- * - onCancel: callback() khi user đóng modal / hủy
- * - onExpire: callback(orderId) khi hết countdown
+ * - onCancel: callback() khi user chủ động hủy thanh toán đang chờ
+ * - onClose: callback() để đóng modal mà không hủy đơn hàng
  */
 const PaymentQRModal = ({
     isOpen,
@@ -129,51 +128,40 @@ const PaymentQRModal = ({
     checkoutUrl,
     amount,
     orderId,
+    paymentExpiresAt,
     socketRef,
     onSuccess,
     onCancel,
-    onExpire,
+    onClose,
     bin,
     accountNumber,
     accountName,
     description,
 }) => {
-    const [secondsLeft, setSecondsLeft] = useState(PAYMENT_TIMEOUT_SECONDS);
+    const [secondsLeft, setSecondsLeft] = useState(0);
     const [paymentStatus, setPaymentStatus] = useState("pending"); // pending | success | cancelled | expired
     const intervalRef = useRef(null);
     const hasHandledRef = useRef(false);
 
-    // Countdown timer
+    const expiresAt = paymentExpiresAt ? new Date(paymentExpiresAt).getTime() : NaN;
+    const hasExpiry = Number.isFinite(expiresAt);
+
     useEffect(() => {
-        if (!isOpen || paymentStatus !== "pending") return;
+        if (!isOpen || paymentStatus !== "pending" || !hasExpiry) return;
 
-        hasHandledRef.current = false;
-        setSecondsLeft(PAYMENT_TIMEOUT_SECONDS);
+        const updateCountdown = () => {
+            const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+            setSecondsLeft(remaining);
+            if (remaining === 0) setPaymentStatus("expired");
+        };
 
-        intervalRef.current = setInterval(() => {
-            setSecondsLeft((prev) => {
-                if (prev <= 1) {
-                    clearInterval(intervalRef.current);
-                    setPaymentStatus("expired");
-                    return 0;
-                }
-                return prev - 1;
-            });
-        }, 1000);
+        updateCountdown();
+        intervalRef.current = setInterval(updateCountdown, 1000);
 
         return () => {
             clearInterval(intervalRef.current);
         };
-    }, [isOpen, paymentStatus]);
-
-    // Xử lý khi hết hạn
-    useEffect(() => {
-        if (paymentStatus === "expired" && !hasHandledRef.current) {
-            hasHandledRef.current = true;
-            toast.warning("Link thanh toán đã hết hạn. Đơn hàng đã bị hủy.");
-            if (onExpire) onExpire(orderId);
-        }
-    }, [paymentStatus, orderId, onExpire]);
+    }, [expiresAt, hasExpiry, isOpen, paymentStatus]);
 
     // Lắng nghe Socket.IO event payment:success / payment:cancelled
     useEffect(() => {
@@ -227,7 +215,7 @@ const PaymentQRModal = ({
         if (!isOpen) {
             clearInterval(intervalRef.current);
             setPaymentStatus("pending");
-            setSecondsLeft(PAYMENT_TIMEOUT_SECONDS);
+            setSecondsLeft(0);
             hasHandledRef.current = false;
         }
     }, [isOpen]);
@@ -242,16 +230,17 @@ const PaymentQRModal = ({
     const isSuccess = paymentStatus === "success";
     const isCancelled = paymentStatus === "cancelled";
     const isDone = isExpired || isSuccess || isCancelled;
-    const isWarning = !isDone && secondsLeft < 180; // Dưới 3 phút cảnh báo
+    const isWarning = hasExpiry && !isDone && secondsLeft < 180;
 
     const handleClose = useCallback(() => {
-        if (!isDone && !hasHandledRef.current) {
-            hasHandledRef.current = true;
-            // User đóng modal trước khi thanh toán → gọi onCancel
-        }
         clearInterval(intervalRef.current);
-        if (onCancel) onCancel();
-    }, [isDone, onCancel]);
+        if (!isDone && !hasHandledRef.current && onCancel) {
+            hasHandledRef.current = true;
+            onCancel();
+            return;
+        }
+        if (onClose) onClose();
+    }, [isDone, onCancel, onClose]);
 
     const renderStatus = () => {
         if (isSuccess) return <StatusBadge $success><CheckCircleOutlined /> Thanh toán thành công!</StatusBadge>;
@@ -259,10 +248,15 @@ const PaymentQRModal = ({
         if (isExpired) return <StatusBadge $cancelled>⏰ Hết thời gian thanh toán</StatusBadge>;
         return (
             <StatusBadge>
-                ⏳ Chờ thanh toán —{" "}
-                <CountdownText as="span" $warning={isWarning} $expired={isExpired}>
-                    {formatTime(secondsLeft)}
-                </CountdownText>
+                ⏳ Chờ thanh toán
+                {hasExpiry && (
+                    <>
+                        {" — "}
+                        <CountdownText as="span" $warning={isWarning} $expired={isExpired}>
+                            {formatTime(secondsLeft)}
+                        </CountdownText>
+                    </>
+                )}
             </StatusBadge>
         );
     };
@@ -340,7 +334,7 @@ const PaymentQRModal = ({
                 {/* Thông báo khi hết hạn */}
                 {isExpired && (
                     <Text type="secondary" style={{ fontSize: 12, textAlign: "center" }}>
-                        Đơn hàng đã bị hủy tự động. Vui lòng đặt hàng lại.
+                        Liên kết PayOS đã hết hạn. Trạng thái đơn hàng đang được hệ thống đối soát.
                     </Text>
                 )}
             </ModalBody>

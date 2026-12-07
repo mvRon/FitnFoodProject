@@ -800,6 +800,7 @@ const executeFunctionCall = async (functionCall, userId, context = {}) => {
             await Order.findByIdAndUpdate(order._id, {
                 payosOrderCode,
                 paymentLinkId: paymentLinkData.paymentLinkId,
+                paymentExpiresAt: paymentLinkData.paymentExpiresAt,
             });
 
             // Xóa giỏ hàng

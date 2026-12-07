@@ -13,6 +13,7 @@ const registerChatSocket = require("./socket/chatSocket")
 const { registerNotificationSocket } = require("./socket/notificationSocket")
 const PaymentController = require("./controllers/PaymentController")
 const { startPaymentOutboxWorker } = require("./services/PaymentOutboxWorker")
+const { startPaymentExpirationWorker } = require("./services/PaymentExpirationWorker")
 const compression = require("compression")
 dotenv.config()
 
@@ -56,6 +57,7 @@ mongoose.connect(`${process.env.MONGO_DB}`)
     .then(() => {
         console.log("Connected succesfully!")
         startPaymentOutboxWorker(io)
+        startPaymentExpirationWorker()
     })
     .catch((err) => {
         console.log(err)
