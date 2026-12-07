@@ -63,7 +63,7 @@ const createPaymentLink = async (req, res) => {
         const ngrokUrl = process.env.NGROK_URL || "";
         const frontendUrl = process.env.FRONTEND_URL || process.env.CLIENT_URL || "http://localhost:3000";
 
-        console.log("pendingOrderResult", pendingOrderResult);
+        // console.log("pendingOrderResult", pendingOrderResult);
         
         const payAmount = Math.round(order.totalPrice);
         const paymentLinkData = await PayOSService.createPaymentLink({
@@ -121,13 +121,13 @@ const createPaymentLink = async (req, res) => {
 const handleWebhook = async (req, res) => {
     try {
         const webhookData = req.body;
-        console.log("[PayOS Webhook Raw Body]:", JSON.stringify(webhookData, null, 2));
+        // console.log("[PayOS Webhook Raw Body]:", JSON.stringify(webhookData, null, 2));
 
         // Xác thực chữ ký HMAC từ PayOS
         let verifiedData;
         try {
             verifiedData = PayOSService.verifyWebhookData(webhookData);
-            console.log("[PayOS Webhook Verified Data]:", JSON.stringify(verifiedData, null, 2));
+            // console.log("[PayOS Webhook Verified Data]:", JSON.stringify(verifiedData, null, 2));
         } catch (verifyErr) {
             console.warn("[PayOS Webhook] Invalid signature:", verifyErr?.message);
             return res.status(200).json({ error: "0" }); // PayOS yêu cầu response 200 dù lỗi
@@ -138,7 +138,7 @@ const handleWebhook = async (req, res) => {
         const code = verifiedData?.code || webhookData?.data?.code || webhookData?.code;
         const desc = verifiedData?.desc || webhookData?.data?.desc || webhookData?.desc;
 
-        console.log(`[PayOS Webhook] orderCode=${orderCode} code=${code} desc=${desc}`);
+        // console.log(`[PayOS Webhook] orderCode=${orderCode} code=${code} desc=${desc}`);
 
         if (orderCode === undefined || orderCode === null || isNaN(Number(orderCode))) {
             console.warn(`[PayOS Webhook] Invalid or missing orderCode: ${orderCode}. Ignoring.`);

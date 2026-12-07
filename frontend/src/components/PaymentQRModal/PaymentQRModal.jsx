@@ -103,7 +103,7 @@ const OpenLinkButton = styled.a`
   &:hover { opacity: 0.9; }
 `;
 
-const PAYMENT_TIMEOUT_SECONDS = 15 * 60; // 15 phút
+const PAYMENT_TIMEOUT_SECONDS = 0.5 * 60; // 15 phút
 
 // =============================================
 // PaymentQRModal Component
