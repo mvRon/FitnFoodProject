@@ -5,7 +5,7 @@ dotenv.config();
 const genToken = (payload) => {
     const accessToken = jwt.sign({
         ...payload,
-    }, process.env.ACCESS_TOKEN, { expiresIn: '10s' })
+    }, process.env.ACCESS_TOKEN, { expiresIn: '15m' })
     return accessToken;
 }
 
