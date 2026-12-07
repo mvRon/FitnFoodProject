@@ -248,22 +248,6 @@ const PaymentPage = () => {
       return;
     }
 
-    let userId = user?.id;
-    if (!userId && storageToken) {
-      try {
-        const decoded = jwtDecode(storageToken);
-        userId = decoded?.id;
-      } catch (error) {
-        console.error("Error decoding token:", error);
-        message.error("Có lỗi xảy ra khi xác thực người dùng");
-        return;
-      }
-    }
-    if (!userId) {
-      message.error("Không thể xác định người dùng");
-      return;
-    }
-
     // Luồng PayOS
     if (selectedPaymentMethod === "payos") {
       setIsCreatingPayOS(true);
@@ -323,13 +307,8 @@ const PaymentPage = () => {
       phone: user?.phone,
       city: user?.city,
       paymentMethod: "cash",
-      itemsPrice: priceMemo,
-      shippingPrice: deliveryMemo,
-      totalPrice: totalPriceMemo,
       discountCode: orderDiscount?.code,
       delivery,
-      user: userId,
-      email: user?.email,
     });
   };
 

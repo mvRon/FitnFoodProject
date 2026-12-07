@@ -681,10 +681,6 @@ const AdminOrderComponent = () => {
                 return;
             }
 
-            const itemsPrice = normalizedItems.reduce((sum, item) => sum + item.amount * item.price, 0);
-            const shippingPrice = 0;
-            const totalPrice = itemsPrice;
-
             mutationCreateOrder.mutate({
                 user: values.user,
                 customerType: values.customerType,
@@ -693,13 +689,7 @@ const AdminOrderComponent = () => {
                 address: values.address,
                 city: values.city,
                 paymentMethod: values.paymentMethod,
-                isPaid: values.paymentMethod === 'cash',
-                paidAt: values.paymentMethod === 'cash' ? new Date().toISOString() : null,
-                isDelivered: "delivered",
                 orderItems: normalizedItems,
-                itemsPrice,
-                shippingPrice,
-                totalPrice,
             });
         } catch (error) {
             message.error(error.message || "Dữ liệu đơn hàng không hợp lệ");

@@ -50,10 +50,8 @@ function LoginPage() {
   };
 
   const handleGetDetailUser = async (id, token) => {
-    const storage = localStorage.getItem('refresh_token');
-    const refresh_token = JSON.parse(storage);
     const res = await UserService.getDetailUser(token);
-    dispatch(updateUser({ ...res?.data, access_token: token, refresh_token }));
+    dispatch(updateUser({ ...res?.data, access_token: token }));
   };
 
   // Xử lý kết quả đăng nhập
@@ -66,7 +64,6 @@ function LoginPage() {
         if (data?.access_token) {
           const decoded = jwtDecode(data?.access_token);
           localStorage.setItem('access_token', JSON.stringify(data?.access_token));
-          localStorage.setItem('refresh_token', JSON.stringify(data?.refresh_token));
           if (decoded?.id) {
             handleGetDetailUser(decoded?.id, data?.access_token);
             dispatch(fetchCart(decoded?.id));

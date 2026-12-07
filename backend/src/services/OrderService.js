@@ -636,12 +636,19 @@ const getAllOrders = (options = {}) => {
 const updateOrder = (orderId, updateData, userId) => {
     return new Promise(async (resolve, reject) => {
         try {
-            //Chỉ người dùng admin mới được quyền cập nhật trạng thái đơn hàng hoặc là người dùng chủ sở hữu đơn hàng
             const userData = await User.findById(userId);
             if (!userData) {
                 return resolve({
                     status: 'ERR',
                     message: 'Không tìm thấy người dùng!'
+                });
+            }
+
+            if (!userData.isAdmin) {
+                return resolve({
+                    status: 'ERR',
+                    code: 'FORBIDDEN',
+                    message: 'Không có quyền: Chỉ admin mới có thể cập nhật đơn hàng!'
                 });
             }
 
@@ -654,13 +661,6 @@ const updateOrder = (orderId, updateData, userId) => {
             }
 
             const order = await Order.findByIdAndUpdate(orderId, updateData, { new: true });
-
-            if (!userData.isAdmin && order.user.toString() !== userId.toString()) {
-                return resolve({
-                    status: 'ERR',
-                    message: 'Không có quyền: Bạn chỉ có thể cập nhật đơn hàng của mình!'
-                });
-            }
 
             // Nếu admin cập nhật trạng thái giao hàng và trạng thái có thay đổi → thông báo cho user
             if (userData.isAdmin && updateData.isDelivered && updateData.isDelivered !== oldOrder.isDelivered) {
