@@ -369,9 +369,14 @@ const PaymentPage = () => {
   }, [order, dispatch, storageToken, user, appliedDiscountPayload, delivery, totalPriceMemo, navigate]);
 
   // Thanh toán PayOS hết hạn — đơn đã bị hủy tự động (bởi webhook)
-  const handlePayOSExpire = useCallback(() => {
+  const handlePayOSExpire = useCallback(async () => {
+    const { orderId } = payosModal;
     setPayosModal({ isOpen: false, qrCode: "", checkoutUrl: "", orderId: "", bin: "", accountNumber: "", accountName: "", description: "" });
-  }, []);
+    if (orderId) {
+      try { await OrderService.cancelPayment(storageToken, orderId); }
+      catch (e) { console.error(e); }
+    }
+  }, [payosModal, storageToken]);
 
   // User chủ động hủy
   const handlePayOSCancel = useCallback(async () => {
