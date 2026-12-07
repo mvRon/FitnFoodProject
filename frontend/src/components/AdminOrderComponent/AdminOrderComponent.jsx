@@ -172,6 +172,7 @@ const AdminOrderComponent = () => {
         accountNumber: "",
         accountName: "",
         description: "",
+        paymentExpiresAt: "",
     });
 
     const socketRef = useRef(null);
@@ -207,14 +208,22 @@ const AdminOrderComponent = () => {
         const { orderId } = payosModal;
         setPayosModal({ isOpen: false, qrCode: "", checkoutUrl: "", orderId: "", bin: "", accountNumber: "", accountName: "", description: "" });
         if (orderId) {
-            try { await OrderService.cancelPayment(storageData, orderId); }
-            catch (e) { console.error(e); }
+            try {
+                const result = await OrderService.cancelPayment(storageData, orderId);
+                if (result?.status === "OK") {
+                    queryOrder.refetch();
+                    productsQuery.refetch();
+                } else {
+                    message.warning(result?.message || "Không thể xác nhận hủy thanh toán.");
+                }
+            } catch (e) {
+                message.error(e?.response?.data?.message || e?.message || "Không thể hủy thanh toán.");
+            }
         }
     };
 
-    const handlePayOSExpire = () => {
-        setPayosModal({ isOpen: false, qrCode: "", checkoutUrl: "", orderId: "", bin: "", accountNumber: "", accountName: "", description: "" });
-        message.info("Phiên thanh toán đã hết hạn");
+    const handlePayOSClose = () => {
+        setPayosModal((current) => ({ ...current, isOpen: false }));
     };
 
     const fetchGetDetailOrder = async (orderId) => {
@@ -293,6 +302,7 @@ const AdminOrderComponent = () => {
     const { data } = queryOrder
 
     // console.log('queryOrder', data?.data[0].shippingAddress.fullName)
+    const payosPaymentExpiresAt = mutationCreateOrder.data?.data?.paymentExpiresAt;
 
     useEffect(() => {
         if (mutationDeleteOrder.isSuccess && mutationDeleteOrder.data?.status === "OK") {
@@ -322,6 +332,7 @@ const AdminOrderComponent = () => {
                     accountNumber: mutationCreateOrder.data.data.accountNumber || "",
                     accountName: mutationCreateOrder.data.data.accountName || "",
                     description: mutationCreateOrder.data.data.description || "",
+                    paymentExpiresAt: payosPaymentExpiresAt || "",
                 });
             } else {
                 message.success("Tạo đơn hàng tại quầy thành công");
@@ -335,7 +346,7 @@ const AdminOrderComponent = () => {
         if (mutationCreateOrder.isSuccess && mutationCreateOrder.data?.status !== "OK") {
             message.error(mutationCreateOrder.data?.message || "Không thể tạo đơn hàng tại quầy");
         }
-    }, [mutationCreateOrder.isSuccess]);
+    }, [mutationCreateOrder.isSuccess, payosPaymentExpiresAt]);
 
     const users = usersQuery?.data?.data || [];
     const products = productsQuery?.data?.data || [];
@@ -1048,10 +1059,11 @@ const AdminOrderComponent = () => {
                     checkoutUrl={payosModal.checkoutUrl}
                     amount={mutationCreateOrder.data?.data?.totalPrice || 0}
                     orderId={payosModal.orderId}
+                    paymentExpiresAt={payosModal.paymentExpiresAt}
                     socketRef={socketRef}
                     onSuccess={handlePayOSSuccess}
                     onCancel={handlePayOSCancel}
-                    onExpire={handlePayOSExpire}
+                    onClose={handlePayOSClose}
                     bin={payosModal.bin}
                     accountNumber={payosModal.accountNumber}
                     accountName={payosModal.accountName}

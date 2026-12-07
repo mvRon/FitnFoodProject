@@ -755,6 +755,7 @@ async function createManualOrderService(newOrder) {
             await Order.findByIdAndUpdate(order._id, {
                 payosOrderCode,
                 paymentLinkId: paymentLinkData.paymentLinkId,
+                paymentExpiresAt: paymentLinkData.paymentExpiresAt,
             });
 
             return {
@@ -766,6 +767,7 @@ async function createManualOrderService(newOrder) {
                     qrCode: paymentLinkData.qrCode,
                     checkoutUrl: paymentLinkData.checkoutUrl,
                     paymentLinkId: paymentLinkData.paymentLinkId,
+                    paymentExpiresAt: paymentLinkData.paymentExpiresAt.toISOString(),
                     totalPrice: order.totalPrice,
                 },
             };
@@ -1052,125 +1054,132 @@ async function createPendingOrder(newOrder) {
 // =============================================
 
 /**
- * Hủy đơn hàng PayOS hết hạn thanh toán: hoàn kho, tạo phiếu nhập, xóa đơn.
- * Gọi khi nhận webhook PayOS code='01' (cancelled) hoặc frontend timeout.
+ * Hủy đơn PayOS chưa thanh toán và hoàn kho một lần.
+ * Gọi sau khi PayOS xác nhận trạng thái chưa thanh toán là trạng thái cuối.
  */
 async function cancelExpiredOrder(orderId) {
+    const session = await require("mongoose").startSession();
+    const restockNotifications = [];
+    let result;
+
     try {
-        let order = await Order.findOneAndUpdate(
-            {
-                _id: orderId,
-                isPaid: { $ne: true },
-                stockRestored: { $ne: true },
-                $or: [
-                    { paymentStatus: "pending" },
-                    { paymentStatus: "failed" },
-                    { paymentStatus: { $exists: false } },
-                ],
-            },
-            {
-                $set: {
-                    paymentStatus: "cancelled",
-                    cancelledAt: new Date(),
+        await session.withTransaction(async () => {
+            restockNotifications.length = 0;
+            result = undefined;
+
+            const order = await Order.findOneAndUpdate(
+                {
+                    _id: orderId,
+                    isPaid: { $ne: true },
+                    stockRestored: { $ne: true },
+                    $or: [
+                        { paymentStatus: { $in: ["pending", "failed", "cancelled"] } },
+                        { paymentStatus: { $exists: false } },
+                    ],
                 },
-            },
-            { new: true }
-        );
+                {
+                    $set: {
+                        paymentStatus: "cancelled",
+                        cancelledAt: new Date(),
+                        stockRestored: true,
+                    },
+                },
+                { new: true, session }
+            );
 
-        if (!order) {
-            const existingOrder = await Order.findById(orderId);
-            if (!existingOrder) {
-                return { status: 'ERR', message: 'Order not found!' };
+            if (!order) {
+                const existingOrder = await Order.findById(orderId).session(session);
+                if (!existingOrder) {
+                    result = { status: "ERR", message: "Order not found!" };
+                    return;
+                }
+                if (existingOrder.isPaid) {
+                    result = { status: "ERR", message: "Cannot cancel a paid order!" };
+                    return;
+                }
+                if (existingOrder.stockRestored) {
+                    result = { status: "OK", message: "Order already cancelled!", duplicate: true };
+                    return;
+                }
+                result = { status: "ERR", message: "Cannot cancel this order!" };
+                return;
             }
-            if (existingOrder.isPaid) {
-                return { status: 'ERR', message: 'Cannot cancel a paid order!' };
-            }
-            if (existingOrder.stockRestored) {
-                return { status: 'OK', message: 'Order already cancelled!', duplicate: true };
-            }
-            if (existingOrder.paymentStatus === 'cancelled') {
-                order = existingOrder;
-            } else {
-                return { status: 'ERR', message: 'Cannot cancel this order!' };
-            }
-        }
 
-        // Hoàn lại hàng tồn kho
-        if (order.isDelivered === 'pending' || order.isDelivered === 'processing') {
-            const orderOwner = await User.findById(order.user);
-            const ownerFullName = order?.shippingAddress?.fullName || orderOwner?.name || 'Khach hang';
-            const ownerPhone = order?.shippingAddress?.phone || orderOwner?.phone || '--';
-            const ownerEmail = orderOwner?.email || '--';
-            const ownerContactInfo = `${ownerFullName} - ${ownerPhone} - ${ownerEmail}`;
-            const voucherItems = [];
+            if (order.isDelivered === "pending" || order.isDelivered === "processing") {
+                const orderOwner = await User.findById(order.user).session(session);
+                const ownerFullName = order?.shippingAddress?.fullName || orderOwner?.name || "Khach hang";
+                const ownerPhone = order?.shippingAddress?.phone || orderOwner?.phone || "--";
+                const ownerEmail = orderOwner?.email || "--";
+                const ownerContactInfo = `${ownerFullName} - ${ownerPhone} - ${ownerEmail}`;
+                const voucherItems = [];
 
-            for (const item of order.orderItems) {
-                const quantity = Number(item.amount || 0);
-                const unitPrice = Number(item.price || 0);
-                const amount = quantity * unitPrice;
+                for (const item of order.orderItems) {
+                    const quantity = Number(item.amount || 0);
+                    const unitPrice = Number(item.price || 0);
+                    const amount = quantity * unitPrice;
 
-                const updatedProduct = await Product.findByIdAndUpdate(item.product, {
-                    $inc: { countInStock: +quantity, sold: -quantity },
-                    $set: { lastStockMovementAt: new Date() },
-                }, { new: true });
+                    const updatedProduct = await Product.findByIdAndUpdate(item.product, {
+                        $inc: { countInStock: quantity, sold: -quantity },
+                        $set: { lastStockMovementAt: new Date() },
+                    }, { new: true, session });
 
-                if (updatedProduct) {
-                    const oldStock = updatedProduct.countInStock - quantity;
-                    require("./ProductService").triggerRestockNotifications(updatedProduct, oldStock).catch(err => {
-                        console.error("Restock notification error:", err);
-                    });
+                    if (updatedProduct) {
+                        const oldStock = updatedProduct.countInStock - quantity;
+                        restockNotifications.push({ product: updatedProduct, oldStock });
+                    }
+
+                    voucherItems.push({ product: item.product, quantity, unitPrice, amount });
                 }
 
-                voucherItems.push({ product: item.product, quantity, unitPrice, amount });
-            }
-
-            const voucherCode = `PNK-PAYOS-CANCEL-${order._id.toString().slice(-6).toUpperCase()}-${Date.now().toString().slice(-4)}`;
-
-            const importVoucher = await InventoryVoucher.create({
-                voucherCode,
-                transactionType: 'IMPORT',
-                sourceType: 'RETURN',
-                performedBy: order.user,
-                linkedOrder: order._id,
-                supplierName: ownerFullName,
-                supplierContact: ownerContactInfo,
-                voucherDate: new Date(),
-                status: 'confirmed',
-                items: voucherItems,
-                totalAmount: voucherItems.reduce((sum, entry) => sum + Number(entry.amount || 0), 0),
-                note: `Nhap kho do PayOS het han don hang ${order._id}`,
-                confirmedAt: new Date(),
-                confirmedBy: order.user,
-            });
-
-            for (const item of voucherItems) {
-                const productData = await Product.findById(item.product);
-                await StockCard.create({
-                    product: item.product,
-                    date: new Date(),
-                    transactionType: 'IMPORT',
+                const voucherCode = `PNK-PAYOS-CANCEL-${order._id.toString().slice(-6).toUpperCase()}-${Date.now().toString().slice(-4)}`;
+                const [importVoucher] = await InventoryVoucher.create([{
                     voucherCode,
-                    voucherRef: importVoucher._id,
-                    description: 'Nhap kho - PAYOS RETURN',
-                    quantityIn: item.quantity,
-                    quantityOut: 0,
-                    balanceAfter: productData?.countInStock || 0,
+                    transactionType: "IMPORT",
+                    sourceType: "RETURN",
                     performedBy: order.user,
-                    note: `Hoan kho PayOS het han don hang ${order._id}`,
-                });
+                    linkedOrder: order._id,
+                    supplierName: ownerFullName,
+                    supplierContact: ownerContactInfo,
+                    voucherDate: new Date(),
+                    status: "confirmed",
+                    items: voucherItems,
+                    totalAmount: voucherItems.reduce((sum, entry) => sum + Number(entry.amount || 0), 0),
+                    note: `Nhap kho do PayOS het han don hang ${order._id}`,
+                    confirmedAt: new Date(),
+                    confirmedBy: order.user,
+                }], { session });
+
+                const stockCards = [];
+                for (const item of voucherItems) {
+                    const productData = await Product.findById(item.product).session(session);
+                    stockCards.push({
+                        product: item.product,
+                        date: new Date(),
+                        transactionType: "IMPORT",
+                        voucherCode,
+                        voucherRef: importVoucher._id,
+                        description: "Nhap kho - PAYOS RETURN",
+                        quantityIn: item.quantity,
+                        quantityOut: 0,
+                        balanceAfter: productData?.countInStock || 0,
+                        performedBy: order.user,
+                        note: `Hoan kho PayOS het han don hang ${order._id}`,
+                    });
+                }
+                await StockCard.insertMany(stockCards, { session });
             }
+
+            result = { status: "OK", message: "Expired order cancelled and stock restored!" };
+        });
+
+        for (const { product, oldStock } of restockNotifications) {
+            require("./ProductService").triggerRestockNotifications(product, oldStock).catch((error) => {
+                console.error("Restock notification error:", error);
+            });
         }
 
-        await Order.findByIdAndUpdate(orderId, {
-            $set: {
-                paymentStatus: 'cancelled',
-                cancelledAt: new Date(),
-                stockRestored: true,
-            },
-        });
-        return { status: 'OK', message: 'Expired order cancelled and stock restored!' };
-
-    } catch (error) {
-        throw error;
+        return result;
+    } finally {
+        await session.endSession();
     }
 }

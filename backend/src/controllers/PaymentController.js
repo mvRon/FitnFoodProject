@@ -2,6 +2,7 @@ const OrderService = require("../services/OrderService");
 const PayOSService = require("../services/PayOSService");
 const Order = require("../models/OrderModel");
 const PaymentWebhookService = require("../services/PaymentWebhookService");
+const { reconcileExpiredPayment } = require("../services/PaymentExpirationWorker");
 
 // Sẽ được gán bởi index.js sau khi khởi tạo Socket.IO
 let _io = null;
@@ -85,6 +86,7 @@ const createPaymentLink = async (req, res) => {
         await Order.findByIdAndUpdate(order._id, {
             payosOrderCode,
             paymentLinkId: paymentLinkData.paymentLinkId,
+            paymentExpiresAt: paymentLinkData.paymentExpiresAt,
         });
 
         return res.status(200).json({
@@ -96,6 +98,7 @@ const createPaymentLink = async (req, res) => {
                 qrCode: paymentLinkData.qrCode,
                 checkoutUrl: paymentLinkData.checkoutUrl,
                 paymentLinkId: paymentLinkData.paymentLinkId,
+                paymentExpiresAt: paymentLinkData.paymentExpiresAt.toISOString(),
                 totalPrice: order.totalPrice,
                 bin: paymentLinkData.bin,
                 accountNumber: paymentLinkData.accountNumber,
@@ -182,7 +185,7 @@ const getPaymentStatus = async (req, res) => {
 };
 
 // =============================================
-// Hủy payment link (frontend gọi khi timeout)
+// Hủy payment link khi người dùng chủ động yêu cầu
 // POST /api/payment/cancel
 // =============================================
 const cancelPayment = async (req, res) => {
@@ -205,13 +208,24 @@ const cancelPayment = async (req, res) => {
             return res.status(200).json({ status: "ERR", message: "Order already paid!" });
         }
 
-        // Hủy link PayOS trên server PayOS
         if (order.payosOrderCode) {
-            await PayOSService.cancelPaymentLink(order.payosOrderCode, "Người dùng hủy");
+            const reconciliation = await reconcileExpiredPayment(order);
+            const latestOrder = await Order.findById(orderId);
+            if (latestOrder?.isPaid) {
+                return res.status(200).json({ status: "ERR", message: "Order already paid!" });
+            }
+            if (reconciliation.status !== "processed" || latestOrder?.paymentStatus !== "cancelled") {
+                return res.status(200).json({
+                    status: "ERR",
+                    message: "Payment is still processing. Please try again shortly.",
+                });
+            }
+        } else {
+            const result = await OrderService.cancelExpiredOrder(orderId);
+            if (result.status !== "OK") {
+                return res.status(200).json({ status: "ERR", message: result.message });
+            }
         }
-
-        // Hủy đơn hàng local + hoàn kho
-        await OrderService.cancelExpiredOrder(orderId);
 
         return res.status(200).json({ status: "OK", message: "Payment cancelled!" });
 

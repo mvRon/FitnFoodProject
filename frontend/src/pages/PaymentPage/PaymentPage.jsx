@@ -116,6 +116,7 @@ const PaymentPage = () => {
     accountNumber: "",
     accountName: "",
     description: "",
+    paymentExpiresAt: "",
   });
 
   const successHandledRef = useRef(false);
@@ -297,6 +298,7 @@ const PaymentPage = () => {
           accountNumber: res.data?.accountNumber || "",
           accountName: res.data?.accountName || "",
           description: res.data?.description || "",
+          paymentExpiresAt: res.data?.paymentExpiresAt || "",
         });
 
         // Dọn giỏ hàng trên Redux (sẽ xóa thật sau khi thanh toán thành công)
@@ -368,25 +370,25 @@ const PaymentPage = () => {
     });
   }, [order, dispatch, storageToken, user, appliedDiscountPayload, delivery, totalPriceMemo, navigate]);
 
-  // Thanh toán PayOS hết hạn — đơn đã bị hủy tự động (bởi webhook)
-  const handlePayOSExpire = useCallback(async () => {
-    const { orderId } = payosModal;
-    setPayosModal({ isOpen: false, qrCode: "", checkoutUrl: "", orderId: "", bin: "", accountNumber: "", accountName: "", description: "" });
-    if (orderId) {
-      try { await OrderService.cancelPayment(storageToken, orderId); }
-      catch (e) { console.error(e); }
-    }
-  }, [payosModal, storageToken]);
-
   // User chủ động hủy
   const handlePayOSCancel = useCallback(async () => {
     const { orderId } = payosModal;
     setPayosModal({ isOpen: false, qrCode: "", checkoutUrl: "", orderId: "", bin: "", accountNumber: "", accountName: "", description: "" });
     if (orderId) {
-      try { await OrderService.cancelPayment(storageToken, orderId); }
-      catch (e) { console.error(e); }
+      try {
+        const result = await OrderService.cancelPayment(storageToken, orderId);
+        if (result?.status !== "OK") {
+          message.warning(result?.message || "Không thể xác nhận hủy thanh toán.");
+        }
+      } catch (e) {
+        message.error(e?.response?.data?.message || e?.message || "Không thể hủy thanh toán.");
+      }
     }
   }, [payosModal, storageToken]);
+
+  const handlePayOSClose = useCallback(() => {
+    setPayosModal((current) => ({ ...current, isOpen: false }));
+  }, []);
 
   useEffect(() => {
     if (isSuccess && !successHandledRef.current) {
@@ -680,10 +682,11 @@ const PaymentPage = () => {
           checkoutUrl={payosModal.checkoutUrl}
           amount={totalPriceMemo}
           orderId={payosModal.orderId}
+          paymentExpiresAt={payosModal.paymentExpiresAt}
           socketRef={socketRef}
           onSuccess={handlePayOSSuccess}
           onCancel={handlePayOSCancel}
-          onExpire={handlePayOSExpire}
+          onClose={handlePayOSClose}
           bin={payosModal.bin}
           accountNumber={payosModal.accountNumber}
           accountName={payosModal.accountName}

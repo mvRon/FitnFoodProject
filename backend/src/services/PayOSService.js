@@ -1,4 +1,5 @@
 const { PayOS } = require("@payos/node");
+const { createPaymentExpiration } = require("./PaymentExpiration");
 
 // Khởi tạo PayOS client từ cấu hình hoặc các biến môi trường
 const payosClient = new PayOS({
@@ -16,12 +17,13 @@ const payosClient = new PayOS({
  * @param {Array} params.items - Danh sách sản phẩm [{name, quantity, price}]
  * @param {string} params.returnUrl - URL redirect khi thanh toán thành công
  * @param {string} params.cancelUrl - URL redirect khi hủy thanh toán
+ * @param {number} params.expiredAt - Unix timestamp (giây) khi link hết hạn
  * @param {string} [params.buyerName] - Tên người mua (tùy chọn)
  * @param {string} [params.buyerPhone] - SĐT người mua (tùy chọn)
  * @param {string} [params.buyerEmail] - Email người mua (tùy chọn)
  * @returns {Promise<{checkoutUrl: string, qrCode: string, paymentLinkId: string}>}
  */
-const createPaymentLink = async ({
+const buildPaymentData = ({
     orderCode,
     amount,
     description,
@@ -31,6 +33,7 @@ const createPaymentLink = async ({
     buyerName,
     buyerPhone,
     buyerEmail,
+    expiredAt,
 }) => {
     const paymentData = {
         orderCode: Number(orderCode),
@@ -43,12 +46,23 @@ const createPaymentLink = async ({
         })),
         returnUrl: returnUrl || `${process.env.FRONTEND_URL || "http://localhost:3000"}/orderSuccess`,
         cancelUrl: cancelUrl || `${process.env.FRONTEND_URL || "http://localhost:3000"}/payment`,
+        expiredAt,
     };
 
     // Thêm thông tin người mua nếu có (không bắt buộc)
     if (buyerName) paymentData.buyerName = buyerName;
     if (buyerPhone) paymentData.buyerPhone = buyerPhone;
     if (buyerEmail) paymentData.buyerEmail = buyerEmail;
+
+    return paymentData;
+};
+
+const createPaymentLink = async (params) => {
+    const expiration = createPaymentExpiration();
+    const paymentData = buildPaymentData({
+        ...params,
+        expiredAt: expiration.expiredAt,
+    });
 
     // SDK v2 dùng payosClient.paymentRequests.create()
     const response = await payosClient.paymentRequests.create(paymentData);
@@ -63,6 +77,8 @@ const createPaymentLink = async ({
         accountName: response.accountName,
         amount: response.amount,
         description: response.description,
+        expiredAt: expiration.expiredAt,
+        paymentExpiresAt: expiration.paymentExpiresAt,
     };
 };
 
@@ -93,13 +109,8 @@ const getPaymentInfo = async (orderCode) => {
  * @param {string} [reason] - Lý do hủy
  */
 const cancelPaymentLink = async (orderCode, reason = "Order expired") => {
-    try {
-        // SDK v2 dùng payosClient.paymentRequests.cancel()
-        return await payosClient.paymentRequests.cancel(orderCode, reason);
-    } catch (err) {
-        console.warn(`[PayOS] cancelPaymentLink failed for ${orderCode}:`, err?.message);
-        return null;
-    }
+    // SDK v2 dùng payosClient.paymentRequests.cancel()
+    return await payosClient.paymentRequests.cancel(orderCode, reason);
 };
 
 /**
@@ -116,6 +127,7 @@ const generateOrderCode = (mongoId) => {
 
 module.exports = {
     createPaymentLink,
+    buildPaymentData,
     verifyWebhookData,
     getPaymentInfo,
     cancelPaymentLink,

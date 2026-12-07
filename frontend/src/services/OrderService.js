@@ -104,7 +104,7 @@ export const createPaymentLink = async (access_token, data) => {
 };
 
 /**
- * Hủy payment link (frontend gọi khi countdown hết hoặc user chủ động hủy)
+ * Hủy payment link khi người dùng chủ động hủy
  */
 export const cancelPayment = async (access_token, orderId) => {
     const res = await axiosJWT.post(
