@@ -455,7 +455,6 @@ const ChatWidget = () => {
         city: values.city,
         avatar: user?.avatar,
         isAdmin: user?.isAdmin,
-        refresh_token: user?.refresh_token,
       }));
 
       setIsAddressModalOpen(false);

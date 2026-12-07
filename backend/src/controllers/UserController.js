@@ -1,6 +1,13 @@
 const UserService = require('../services/UserService');
 const JwtService = require('../services/JwtService');
 
+const refreshCookieOptions = () => ({
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    path: '/api/user',
+});
+
 const registerAccount = async (req, res) => {
     try {
         const { name, email, password, confirmPassword, phone, address, city } = req.body;
@@ -54,18 +61,15 @@ const loginAccount = async (req, res) => {
         }
         const response = await UserService.loginAccount(req.body)
 
-        const { refresh_token, ...newRespone } = response
-        res.cookie('refresh_token', refresh_token, {
-            httpOnly: true,
-            secure: false,
-            sameSite: 'strict', // Fix lỗi viết sai chữ 'sameSite'
-            path: '/', // Đảm bảo cookie có hiệu lực toàn bộ trang
-            expires: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),  // 🛠 Set 365 ngày
-            maxAge: 365 * 24 * 60 * 60 * 1000  // 🛠 Set 365 ngày
-        })
+        const { refresh_token, ...loginResponse } = response;
+        if (response.status === 'OK' && refresh_token) {
+            res.cookie('refresh_token', refresh_token, {
+                ...refreshCookieOptions(),
+                maxAge: 7 * 24 * 60 * 60 * 1000,
+            });
+        }
 
-
-        return res.status(200).json({ ...newRespone, refresh_token })
+        return res.status(200).json(loginResponse);
 
     } catch (e) {
         return res.status(404).json({
@@ -104,7 +108,7 @@ const verifyAccount = async (req, res) => {
 
 const logoutAccount = async (req, res) => {
     try {
-        res.clearCookie('refresh_token')
+        res.clearCookie('refresh_token', refreshCookieOptions());
         return res.status(200).json({
             status: 'OK',
             message: 'Logout successfully'
@@ -118,8 +122,7 @@ const logoutAccount = async (req, res) => {
 
 const refreshToken = async (req, res) => {
     try {
-        // const token = req.cookies.refresh_token
-        const token = req.headers.token?.split(' ')[1] // Lấy token từ header Authorization byRon
+        const token = req.cookies?.refresh_token;
 
         if (!token) {
             return res.status(200).json({

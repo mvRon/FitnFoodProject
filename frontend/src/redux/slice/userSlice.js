@@ -10,8 +10,7 @@ const initialState = {
     avatar: '',
     access_token: '',
     isAdmin: false,
-    city: '',
-    refresh_token: '' 
+    city: ''
 }
 
 
@@ -20,7 +19,7 @@ export const userSlice = createSlice({
     initialState,
     reducers: {
         updateUser: (state, acction) => {
-            const { _id = '', name = '', email = '', phone = '', address = '', avatar = '', access_token , isAdmin, city= '', refresh_token = ''} = acction.payload
+            const { _id = '', name = '', email = '', phone = '', address = '', avatar = '', isAdmin, city= ''} = acction.payload
             state.id = _id
             state.name = name
             state.email = email
@@ -30,7 +29,6 @@ export const userSlice = createSlice({
             state.access_token = localStorage.getItem('access_token')
             state.isAdmin = isAdmin
             state.city = city
-            state.refresh_token = refresh_token 
 
         },
         resetUser: (state) => {
@@ -43,7 +41,6 @@ export const userSlice = createSlice({
             state.access_token = localStorage.clear()
             state.isAdmin = false
             state.city = ""
-            state.refresh_token = "" 
         }
 
     }

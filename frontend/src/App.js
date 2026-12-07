@@ -39,6 +39,7 @@ function App() {
 
 
   useEffect(() => {
+    localStorage.removeItem('refresh_token')
     setIsLoading(true)
     const { storageData, decoded } = handleDecoded()
     if (decoded?.id) {
@@ -50,10 +51,8 @@ function App() {
   }, [])
 
   const handleGetDetailUser = async (token) => {
-    let storageRefreshToken = localStorage.getItem('refresh_token');
-    const refresh_token = JSON.parse(storageRefreshToken);
     const res = await UserService.getDetailUser(token);
-    dispatch(updateUser({ ...res?.data, access_token: token, refresh_token: refresh_token }));
+    dispatch(updateUser({ ...res?.data, access_token: token }));
     setIsLoading(false)
   };
 
@@ -77,34 +76,22 @@ function App() {
 
 
   UserService.axiosJWT.interceptors.request.use(async (config) => {
-    const currentTime = new Date()
-
     const { decoded, storageData } = handleDecoded()
-    let storageRefreshToken = localStorage.getItem('refresh_token'); //byRon
-    const refresh_token = JSON.parse(storageRefreshToken); //byRon
-    const decodedRefreshToken = jwtDecode(refresh_token);
-    // console.log("Token cũ trước khi gọi API /refreshToken", storageData);
+    const now = Date.now() / 1000
 
-
-    if (decoded?.exp < currentTime.getTime() / 1000) {
-      if (decodedRefreshToken?.exp > currentTime.getTime() / 1000) { //byRon
-        const data = await UserService.refreshToken(refresh_token) //byRon
-        config.headers['token'] = `Bearer ${data?.access_token}` //byRon
-        //byRon
-        localStorage.removeItem('access_token')
-        console.log('data', data)
-        dispatch(updateUser({ ...user, access_token: data.access_token }))  // cập nhật Redux
-        localStorage.setItem('access_token', JSON.stringify(data?.access_token))
-
-
-      } else {
-        dispatch(resetUser()) //byRon
+    if (storageData && (!decoded?.exp || decoded.exp <= now)) {
+      const data = await UserService.refreshToken()
+      if (data?.status !== 'OK' || !data?.access_token) {
+        dispatch(resetUser())
+        throw new Error(data?.message || 'Token refresh failed')
       }
 
-
-
-
+      localStorage.setItem('access_token', JSON.stringify(data.access_token))
+      config.headers = config.headers || {}
+      config.headers['token'] = `Bearer ${data.access_token}`
+      dispatch(updateUser({ ...user, access_token: data.access_token }))
     }
+
     return config
   }, (err) => {
     return Promise.reject(err)

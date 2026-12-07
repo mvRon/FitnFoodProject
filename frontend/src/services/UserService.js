@@ -51,15 +51,11 @@ export const changePassword = async (data, access_token) => {
     return res.data;
 };
 
-//byRon
-export const refreshToken = async (refresh_token) => {
+export const refreshToken = async () => {
     const res = await axios.post(
         `${process.env.REACT_APP_API_URL_BACKEND}/user/refresh-token`,
         {},
         {
-            headers: {
-                token: `Bearer ${refresh_token}`,
-            },
             withCredentials: true,
         }
     );

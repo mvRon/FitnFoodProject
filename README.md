@@ -227,6 +227,16 @@ REACT_APP_SOCKET_URL=http://localhost:3001
 
 `REACT_APP_API_URL_BACKEND` được nhúng vào lúc build frontend; khi chạy Docker Compose giá trị mặc định được truyền qua build argument.
 
+Trên Vercel, đặt biến build `REACT_APP_API_URL_BACKEND=/api`. Rewrite trong
+`frontend/vercel.json` sẽ chuyển các request `/api/*` đến backend Render trước
+khi áp dụng fallback của SPA. Nếu dùng domain Vercel Preview riêng, hãy bảo đảm
+domain đó được backend cho phép qua `CLIENT_URL` trước khi kiểm thử cookie.
+
+Rewrite của Vercel không chạy khi dùng `npm start` ở local. Giữ biến local ở
+`http://localhost:3001/api` như trên; frontend gọi trực tiếp backend local ở
+port 3001. Cookie refresh được cấu hình `Secure` trên production HTTPS và không
+`Secure` khi backend chạy local HTTP, nên không cần bật Vercel Proxy cho phát triển.
+
 ## Chạy trong môi trường phát triển
 
 Yêu cầu: Node.js 20+, MongoDB và npm.

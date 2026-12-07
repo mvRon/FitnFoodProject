@@ -1,30 +1,30 @@
 const OrderService = require("../services/OrderService")
 
+const hasText = (value) => typeof value === "string" && value.trim().length > 0;
 
 const createOrder = async (req, res) => {
     try {
         const {
+            orderItems,
             paymentMethod,
-            itemsPrice,
-            shippingPrice,
-            totalPrice,
             fullName,
             address,
             city,
             phone,
-            isPaid,
-            paidAt,
-        } = req.body;
- 
+            delivery,
+            discountCode,
+        } = req.body || {};
+
         if (
-            paymentMethod == null ||
-            itemsPrice == null ||
-            shippingPrice == null ||
-            totalPrice == null ||
-            !fullName?.trim() ||
-            !address?.trim() ||
-            !city?.trim() ||
-            !phone?.trim()
+            !Array.isArray(orderItems) ||
+            orderItems.length === 0 ||
+            !hasText(paymentMethod) ||
+            !hasText(fullName) ||
+            !hasText(address) ||
+            !hasText(city) ||
+            !hasText(phone) ||
+            (delivery != null && !["fast", "gojek"].includes(delivery)) ||
+            (discountCode != null && typeof discountCode !== "string")
         ) {
             return res.status(200).json({
                 status: "ERR",
@@ -32,17 +32,16 @@ const createOrder = async (req, res) => {
             });
         }
 
-        const userIdFromToken = req.user.id;
-        const effectiveUserId = req.user?.isAdmin && req.body?.user
-            ? req.body.user
-            : userIdFromToken;
-        const effectiveDeliveryStatus = req.user?.isAdmin
-            ? req.body?.isDelivered
-            : undefined;
         const response = await OrderService.createOrder({
-            ...req.body,
-            user: effectiveUserId,
-            isDelivered: effectiveDeliveryStatus,
+            orderItems,
+            paymentMethod: paymentMethod.trim(),
+            fullName: fullName.trim(),
+            address: address.trim(),
+            city: city.trim(),
+            phone: phone.trim(),
+            delivery,
+            discountCode,
+            user: req.user.id,
         });
 
         return res.status(200).json(response);
@@ -143,12 +142,43 @@ const getAllOrders = async (req, res) => {
 
 const updateOrder = async (req, res) => {
     try {
+        if (!req.user?.isAdmin) {
+            return res.status(403).json({
+                status: "ERR",
+                message: "Admin access required!",
+            });
+        }
+
         const orderId = req.params.id;
-        const updateData = req.body;
+        const requestData = req.body || {};
+        const allowedFields = ["isDelivered", "isPaid", "paidAt"];
+        const fields = Object.keys(requestData);
+
+        if (
+            fields.length === 0 ||
+            fields.some((field) => !allowedFields.includes(field)) ||
+            (requestData.isDelivered !== undefined &&
+                !["pending", "processing", "shipping", "delivered"].includes(requestData.isDelivered)) ||
+            (requestData.isPaid !== undefined && typeof requestData.isPaid !== "boolean") ||
+            (requestData.paidAt !== undefined &&
+                requestData.paidAt !== null &&
+                (typeof requestData.paidAt !== "string" || Number.isNaN(Date.parse(requestData.paidAt))))
+        ) {
+            return res.status(400).json({
+                status: "ERR",
+                message: "Invalid order status update!",
+            });
+        }
+
+        const updateData = Object.fromEntries(
+            fields.map((field) => [field, requestData[field]])
+        );
         const userId = req.user.id;
         const response = await OrderService.updateOrder(orderId, updateData, userId);
         
-        const statusCode = response.status === 'OK' ? 200 : 400;
+        const statusCode = response.status === 'OK'
+            ? 200
+            : response.code === "FORBIDDEN" ? 403 : 400;
         return res.status(statusCode).json(response);
     } catch (e) {
         return res.status(500).json({
@@ -166,16 +196,19 @@ const createManualOrder = async (req, res) => {
             orderItems,
             paymentMethod,
             customerType,
-            itemsPrice,
-            totalPrice,
             fullName,
             address,
             city,
             phone,
             user,
-        } = req.body;
+            discountCode,
+        } = req.body || {};
 
-        if (!orderItems || !orderItems.length || !itemsPrice || !totalPrice) {
+        if (
+            !Array.isArray(orderItems) ||
+            orderItems.length === 0 ||
+            !["guest", "registered"].includes(customerType)
+        ) {
             return res.status(200).json({
                 status: "ERR",
                 message: "Missing essential order details!",
@@ -183,8 +216,16 @@ const createManualOrder = async (req, res) => {
         }
 
         const response = await OrderService.createManualOrderService({
-            ...req.body,
-            adminId: req.user.id // Lấy admin ID từ token
+            orderItems,
+            paymentMethod,
+            customerType,
+            fullName,
+            address,
+            city,
+            phone,
+            user: customerType === "guest" ? null : user,
+            discountCode,
+            adminId: req.user.id,
         });
 
         return res.status(200).json(response);
