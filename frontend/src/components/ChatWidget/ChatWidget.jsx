@@ -6,7 +6,7 @@ import { CloseOutlined, CustomerServiceOutlined, MessageOutlined, SendOutlined, 
 import { io } from "socket.io-client";
 import * as ChatService from "../../services/ChatService";
 import * as UserService from "../../services/UserService";
-import { convertPrice } from "../../utils";
+import { convertPrice, resolveSocketUrl } from "../../utils";
 import { setCartFromSocket, clearOrder } from "../../redux/slice/orderSlice";
 import { updateUser } from "../../redux/slice/userSlice";
 import {
@@ -108,11 +108,10 @@ const ChatWidget = () => {
   const guestId = useMemo(() => getOrCreateGuestId(), []);
   const isGuest = !accessToken;
 
-  const socketUrl = useMemo(() => {
-    if (process.env.REACT_APP_SOCKET_URL) return process.env.REACT_APP_SOCKET_URL;
-    const apiBase = process.env.REACT_APP_API_URL_BACKEND || "";
-    return apiBase.replace(/\/api\/?$/, "");
-  }, []);
+  const socketUrl = useMemo(
+    () => resolveSocketUrl(process.env.REACT_APP_SOCKET_URL, process.env.REACT_APP_API_URL_BACKEND),
+    []
+  );
 
   const formatMessageTime = (createdAt) => {
     if (!createdAt) return "";

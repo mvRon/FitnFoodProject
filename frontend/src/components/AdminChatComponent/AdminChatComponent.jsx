@@ -3,6 +3,7 @@ import { Button, Input, message as toast } from "antd";
 import { useSelector } from "react-redux";
 import { io } from "socket.io-client";
 import * as ChatService from "../../services/ChatService";
+import { resolveSocketUrl } from "../../utils";
 import {
   AdminChatBody,
   AdminChatFooter,
@@ -56,11 +57,10 @@ const AdminChatComponent = () => {
 
   const accessToken = useMemo(() => getAccessToken(), [user?.access_token]);
 
-  const socketUrl = useMemo(() => {
-    if (process.env.REACT_APP_SOCKET_URL) return process.env.REACT_APP_SOCKET_URL;
-    const apiBase = process.env.REACT_APP_API_URL_BACKEND || "";
-    return apiBase.replace(/\/api\/?$/, "");
-  }, []);
+  const socketUrl = useMemo(
+    () => resolveSocketUrl(process.env.REACT_APP_SOCKET_URL, process.env.REACT_APP_API_URL_BACKEND),
+    []
+  );
 
   const refreshConversations = async () => {
     if (!accessToken) return;

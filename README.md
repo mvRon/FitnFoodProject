@@ -231,6 +231,8 @@ Trên Vercel, đặt biến build `REACT_APP_API_URL_BACKEND=/api`. Rewrite tron
 `frontend/vercel.json` sẽ chuyển các request `/api/*` đến backend Render trước
 khi áp dụng fallback của SPA. Nếu dùng domain Vercel Preview riêng, hãy bảo đảm
 domain đó được backend cho phép qua `CLIENT_URL` trước khi kiểm thử cookie.
+Socket.IO kết nối trực tiếp đến backend Render; có thể đặt
+`REACT_APP_SOCKET_URL` nếu backend dùng domain khác.
 
 Rewrite của Vercel không chạy khi dùng `npm start` ở local. Giữ biến local ở
 `http://localhost:3001/api` như trên; frontend gọi trực tiếp backend local ở
