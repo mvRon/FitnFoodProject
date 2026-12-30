@@ -31,7 +31,7 @@ const notificationSchema = new mongoose.Schema(
         message: { type: String, required: true },
         // Dữ liệu đính kèm (orderId, productId, v.v.) để navigate khi click
         metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
-        dedupKey: { type: String, default: null },
+        dedupKey: { type: String },
         isRead: { type: Boolean, default: false },
     },
     {
