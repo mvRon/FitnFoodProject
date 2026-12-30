@@ -7,6 +7,14 @@ export const isJsonString = (data) => {
     return true
 }
 
+export const resolveSocketUrl = (socketUrl, apiBase) => {
+    if (socketUrl) return socketUrl;
+
+    const apiUrl = apiBase || '';
+    const baseUrl = apiUrl.replace(/\/api\/?$/, '');
+    if (baseUrl) return baseUrl;
+    return /^\/api\/?$/.test(apiUrl) ? 'https://fitnfoodproject.onrender.com' : '';
+};
 
 export const getBase64 = (file) =>
     new Promise((resolve, reject) => {

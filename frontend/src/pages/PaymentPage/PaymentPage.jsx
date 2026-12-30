@@ -32,7 +32,7 @@ import {
 } from "./Style";
 import { useDispatch, useSelector } from "react-redux";
 import { removeAllOrder } from "../../redux/slice/orderSlice";
-import { convertPrice } from "../../utils";
+import { convertPrice, resolveSocketUrl } from "../../utils";
 import ModalComponent from "../../components/ModalComponent/ModalComponent";
 import LoadingComponent from "../../components/LoadingComponent/LoadingComponent";
 import PaymentQRModal from "../../components/PaymentQRModal/PaymentQRModal";
@@ -128,8 +128,7 @@ const PaymentPage = () => {
 
   // Khởi tạo Socket.IO để lắng nghe payment:success / payment:cancelled
   useEffect(() => {
-    const apiBase = process.env.REACT_APP_API_URL_BACKEND || "";
-    const socketUrl = apiBase.replace(/\/api\/?$/, "");
+    const socketUrl = resolveSocketUrl(process.env.REACT_APP_SOCKET_URL, process.env.REACT_APP_API_URL_BACKEND);
     if (!socketUrl) return;
 
     const token = resolveToken(localStorage.getItem("access_token"));

@@ -24,6 +24,7 @@ import * as UserService from "../../services/UserService";
 import { useNavigate } from "react-router-dom";
 import { FilterBar, FilterBtn, RefreshBtn, DateInput } from "./FilterStyles";
 import { io } from "socket.io-client";
+import { resolveSocketUrl } from "../../utils";
 import PaymentQRModal from "../../components/PaymentQRModal/PaymentQRModal";
 
 const VN_OFFSET = 7 * 60 * 60 * 1000; // GMT+7 (Việt Nam)
@@ -178,8 +179,7 @@ const AdminOrderComponent = () => {
     const socketRef = useRef(null);
 
     useEffect(() => {
-        const apiBase = process.env.REACT_APP_API_URL_BACKEND || "";
-        const socketUrl = apiBase.replace(/\/api\/?$/, "");
+        const socketUrl = resolveSocketUrl(process.env.REACT_APP_SOCKET_URL, process.env.REACT_APP_API_URL_BACKEND);
         if (!socketUrl) return;
 
         const token = resolveToken(localStorage.getItem("access_token"));

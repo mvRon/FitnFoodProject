@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { useSelector } from 'react-redux';
 import { io } from 'socket.io-client';
 import * as NotificationService from '../services/NotificationService';
+import { resolveSocketUrl } from '../utils';
 
 const NotificationContext = createContext(null);
 
@@ -29,12 +30,6 @@ const playNotificationSound = () => {
     }
 };
 
-const getSocketUrl = () => {
-    if (process.env.REACT_APP_SOCKET_URL) return process.env.REACT_APP_SOCKET_URL;
-    const apiBase = process.env.REACT_APP_API_URL_BACKEND || '';
-    return apiBase.replace(/\/api\/?$/, '');
-};
-
 const getAccessToken = () => {
     const raw = localStorage.getItem('access_token');
     if (!raw) return null;
@@ -50,7 +45,7 @@ export const NotificationProvider = ({ children }) => {
     const [isConnected, setIsConnected] = useState(false);
 
     const accessToken = user?.access_token ? getAccessToken() : null;
-    const socketUrl = getSocketUrl();
+    const socketUrl = resolveSocketUrl(process.env.REACT_APP_SOCKET_URL, process.env.REACT_APP_API_URL_BACKEND);
 
     // Tính unreadCount từ notifications state
     const updateUnreadCount = useCallback((notifs) => {
